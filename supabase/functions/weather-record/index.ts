@@ -77,10 +77,11 @@ Deno.serve(async (req: Request) => {
     return json(req, { ok: true });
   }
 
-  // rank: 학생마다 가장 좋은 기록 하나. 같은 교사의 학생끼리만 보이며 학생 id는 내보내지 않는다
+  // rank: 학생마다 가장 좋은 기록 하나. 같은 교사의 학생끼리만 보이며 학생 id는 내보내지 않는다.
+  // 학생 실명은 서버에 없다(쌤허브 가명 방식): 학년·반·번호·별명만 돌려주고, 화면이 labelFor 로 보여 준다(자기 줄은 mine)
   const scope = b.scope === "grade" || b.scope === "all" ? b.scope : "class";
   const { data, error } = await admin.from("weather_records")
-    .select("student_id, score, max_score, duration_sec, created_at, student:students(name, grade, class_no)")
+    .select("student_id, score, max_score, duration_sec, created_at, student:students(grade, class_no, number, nickname)")
     .eq("teacher_id", s.teacher_id).eq("content_id", contentId)
     .order("score", { ascending: false }).order("duration_sec", { ascending: true, nullsFirst: false }).order("created_at", { ascending: true })
     .limit(1000);
@@ -92,7 +93,7 @@ Deno.serve(async (req: Request) => {
     .filter((r: any) => r.student && (scope === "all" || (r.student.grade === s.student.grade && (scope === "grade" || r.student.class_no === s.student.class_no))))
     .slice(0, 200)
     // deno-lint-ignore no-explicit-any
-    .map((r: any) => ({ name: r.student.name, grade: r.student.grade, class_no: r.student.class_no, score: r.score, max_score: r.max_score,
+    .map((r: any) => ({ grade: r.student.grade, class_no: r.student.class_no, number: r.student.number, nickname: r.student.nickname, score: r.score, max_score: r.max_score,
       duration_sec: r.duration_sec, created_at: r.created_at, mine: r.student_id === s.student_id }));
   return json(req, { rows });
 });
