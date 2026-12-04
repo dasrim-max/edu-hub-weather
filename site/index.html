@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>기상 요소로 날씨 만들기</title>
+<title>날씨 탐험</title>
 <!-- 쌤허브 기본 애플 스타일: theme.js(화면 색상) → tokens → components → 앱 CSS → fonts.css(쿠키런) → skin-apple.css -->
 <script src="/shared/ui/js/theme.js"></script>
 <link rel="stylesheet" href="/shared/ui/css/tokens.css">
@@ -490,6 +490,7 @@ import { labelFor } from "/shared/index.js";          // 학생 화면: "7번 ·
 import { loadRoster, nameOf } from "/shared/roster.js"; // 교사 화면: 이 컴퓨터의 실명 표(없으면 "7번 · 파란고래")
 const APP_SLUG = 'weather';
 const APP_VERSION = '1.2';
+const APP_NAME = '날씨 탐험';   // 관리자 앱 등록 표의 이름과 같게(앱 이름표·학생 초대 제목)
 /* =========================================================
    1. 기상 요소 정의
    ========================================================= */
@@ -2083,7 +2084,7 @@ const GUESS_SET_ID = '00000000-0000-4000-8000-00000000cafe';
    기록은 서버 함수(weather-record)로만 저장하고, 선생님은 자기 학생 기록만 읽고 지워요.
    ========================================================= */
 // 앱 입구(쌤허브 공통 initApp): 학생(?as=student) · 쌤허브 교사 창 · 그 밖은 로그인 화면으로
-const app = await initApp({appSlug: APP_SLUG, appName: '기상요소로 날씨 만들기', appVersion: APP_VERSION, appHome: './'});
+const app = await initApp({appSlug: APP_SLUG, appName: APP_NAME, appVersion: APP_VERSION, appHome: './'});
 const hub = app.hub, hubStudent = app.me;
 const STUDENT_MODE = app.role === 'student';
 const STUDENT_CONTENT = app.contentId;   // 학생: 입장한 활동(미션 세트·날씨 맞추기) 또는 APP_ENTRY_ID(앱 전체·수업 흐름)
@@ -2944,7 +2945,7 @@ const Sets = (() => {
     await hub.recordActivity({appSlug: APP_SLUG, contentId, title: title.slice(0, 100), url: '/games/weather/'});
     hub.openInvite({appSlug: APP_SLUG, contentId, title});
   }
-  $('btnInviteApp').addEventListener('click', () => invite(APP_ENTRY_ID, '기상요소로 날씨 만들기'));
+  $('btnInviteApp').addEventListener('click', () => invite(APP_ENTRY_ID, APP_NAME));
 
   /* 관리자: 세트 저장·불러오기·삭제 */
   const smsg = (t, cls) => { const m = $('sMsg'); m.textContent = t; m.className = 'tmsg ' + (cls || ''); };
@@ -3034,7 +3035,7 @@ document.querySelector('.tabs').addEventListener('click', async ev => {
 
 /* 화면 위쪽 '학생 초대 QR' 버튼: 교사 모드로 들어가지 않고 앱 전체 초대 링크·QR을 바로 만들어요.
    학생은 들어와서 자유 탐구·날씨 미션(세트 고르기)·날씨 맞추기를 직접 골라요. */
-const quickInvite = () => { if (hub) Sets.invite(APP_ENTRY_ID, '기상요소로 날씨 만들기'); };
+const quickInvite = () => { if (hub) Sets.invite(APP_ENTRY_ID, APP_NAME); };
 document.getElementById('btnQuickInvite').addEventListener('click', quickInvite);
 
 /* 관리자 모드 안의 두 서브메뉴(미션 출제 / 점수 관리) 전환 */
