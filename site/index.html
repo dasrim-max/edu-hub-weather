@@ -2097,16 +2097,29 @@ const DB = (() => {
   const isUuid = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
   // 학생 서버 함수는 me.call: 세션·입장 시간이 끝나면(401) 공통 모듈이 입장 화면으로 보내요
   async function postOnline(rec){ await hubStudent.call('weather-record', {action: 'submit', ...rec}); }
+  // 돌려주는 값: {ok: true} | {ok: false, queued, message}. 인터넷 문제일 때만 모아 두었다가 다음에 다시 보내고,
+  // 서버가 거절한 것(참여할 수 없음 등)은 모아 두지 않고 서버 문구를 그대로 보여 줘요
   async function add(rec){
-    if (!hubStudent) return false;   // 선생님 미리보기는 저장하지 않아요
-    try { await postOnline(rec); return true; }
-    catch(e){ const q = store.get('wx-pending', []); q.push(rec); store.set('wx-pending', q.slice(-50)); return false; }
+    if (!hubStudent) return {ok: true};   // 선생님 미리보기는 저장하지 않아요
+    try { await postOnline(rec); return {ok: true}; }
+    catch(e){
+      if (e && e.name === 'HubError' && e.code !== 'network') return {ok: false, queued: false, message: e.message || '기록을 저장하지 못했어요. 선생님께 알려 주세요.'};
+      const q = store.get('wx-pending', []); q.push({sid: hubStudent.id, rec}); store.set('wx-pending', q.slice(-50));
+      return {ok: false, queued: true, message: '인터넷 연결이 불안정해요. 다음에 접속하면 다시 보낼게요.'};
+    }
   }
+  // 저장하지 못했을 때 학생에게 알려요(성공한 것처럼 넘어가지 않게)
+  function tellSaveFail(r){ if (r && !r.ok) ask({title: '기록을 아직 보내지 못했어요', text: r.message, info: true, large: true}); }
   async function flush(){   // 인터넷이 끊겨 못 보낸 기록 다시 보내기
     if (!hubStudent) return;
+    // 한 태블릿을 여러 학생이 돌아가며 써도, 그 학생이 들어왔을 때 그 학생 기록만 보내요(다른 학생 기록이 섞이지 않게)
     const q = store.get('wx-pending', []); if (!q.length) return;
     const left = [];
-    for (const rec of q){ try { await postOnline(rec); } catch(e){ left.push(rec); } }
+    for (const item of q){
+      if (!item || item.sid !== hubStudent.id){ if (item && item.sid) left.push(item); continue; }   // 학생 표시가 없는 예전 기록은 누구 것인지 몰라 버려요
+      try { await postOnline(item.rec); }
+      catch(e){ if (!(e && e.name === 'HubError' && e.code !== 'network')) left.push(item); }   // 서버가 거절한 것은 다시 보내지 않아요
+    }
     store.set('wx-pending', left);
   }
   // f: 'class'(우리 반) | 'grade'(우리 학년) | 'school'·'any'(선생님 반 전체)
@@ -2132,7 +2145,7 @@ const DB = (() => {
     return true;
   }
   flush();
-  return {add, list, remove};
+  return {add, list, remove, tellSaveFail};
 })();
 
 const Student = (() => {
@@ -2317,6 +2330,8 @@ const Rank = (() => {
     try { await DB.remove(r.rid); await load(); }
     catch(e){ b.disabled = false; await ask({title: '지우지 못했어요', text: (e.message || '') + ' 잠시 뒤 다시 해 주세요.', info: true}); }
   }
+  // 교사 화면: 학생 명단 화면에서 이 컴퓨터의 실명 표가 바뀌면(다른 탭 포함) 열린 순위표를 다시 그려요
+  if (!STUDENT_MODE) addEventListener('ss:roster', () => { if (ui) load(); });
   return {open};
 })();
 
@@ -2501,7 +2516,7 @@ const Guess = (() => {
     $('gAgain').addEventListener('click', start);
     if (me){
       const rec = {rid, content_id: GUESS_SET_ID, score, max_score: order.length*maxPerRound, stages: order.length, duration_sec: null, detail: null};
-      try { await DB.add(rec); } catch(e){}
+      DB.tellSaveFail(await DB.add(rec));
     }
     setTimeout(burst, 150);
   }
@@ -2757,10 +2772,10 @@ const Mission = (() => {
     store.set(progKey, prog);
     const rec = {rid: prog._sent, content_id: setId, score: total(), max_score: list.length*10, stages: list.length, duration_sec: prog._dur,
       detail: list.map((_,i) => ({pts: prog[i].pts, tries: prog[i].tries, qwrong: prog[i].qwrong||0}))};
-    const ok = await DB.add(rec);
+    const saved = await DB.add(rec);
     renderMissionUI();
-    setTimeout(async () => Rank.open(setId, setName, prog._sent, await Admin.ensureIn()), ok ? 1600 : 1600);
-    if (!ok && hubStudent) ask({title: '기록을 아직 보내지 못했어요', text: '인터넷 연결이 불안정해요. 다음에 접속하면 다시 보낼게요.', info: true, large: true});
+    if (saved.ok) setTimeout(async () => Rank.open(setId, setName, prog._sent, await Admin.ensureIn()), 1600);
+    else DB.tellSaveFail(saved);   // 저장이 안 됐으면 순위표 대신 안내만
   }
   async function openRank(){
     /* 관리자 미리보기 중에는 setId/setName이 임시 'preview' 값이라, 실제 미션의
